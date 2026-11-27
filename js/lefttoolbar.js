@@ -1,6 +1,7 @@
 // 左側繪圖工具列（仿 TradingView）：每一組工具按鈕右側有小箭頭，點開是該組的工具清單；
 // 按鈕本身會記住最近使用的工具。
 import { TOOL_NAMES } from './drawings.js';
+import { SOON } from './tools-extra.js';
 
 const S = 'fill="none" stroke="currentColor"';
 const C = (x, y) => `<circle cx="${x}" cy="${y}" r="1.8" ${S}/>`;
@@ -45,22 +46,107 @@ export const ICONS = {
   trash: `<path ${S} d="M17.5 9.5V7.5a1.5 1.5 0 0 0-1.5-1.5h-4a1.5 1.5 0 0 0-1.5 1.5v2M6.5 9.5h15M8.5 9.5l1 13h9l1-13M12 13v6.5M16 13v6.5"/>`,
 };
 ICONS.arrow_tool = ICONS.arrowline;
+// 補齊的工具圖示（自己畫的簡化版，風格比照 TradingView：28×28、1px 線、端點小圓圈）
+Object.assign(ICONS, {
+  infoline: `<path ${S} d="M7.8 20.2L20.2 7.8M15 18.5h8v5h-8z"/>${C(6.5, 21.5)}${C(21.5, 6.5)}`,
+  trendangle: `<path ${S} d="M7.8 20.2L20.2 7.8M8.5 21.5H24M14 21.5a7 7 0 0 0-2-5"/>${C(6.5, 21.5)}${C(21.5, 6.5)}`,
+  regression: `<path ${S} d="M4 15l20-8M4 21l20-8M4 18l20-8"/>`,
+  flattop: `<path ${S} d="M4 8.5h20M4 21l20-7"/><path fill="currentColor" opacity=".25" d="M4 9h20v5L4 21z"/>`,
+  disjoint: `<path ${S} d="M4 9l20 5M4 21l20-5"/>`,
+  pitchfork: `<path ${S} d="M5 14l18-7M5 14h18M5 14l18 7M14 5.5v17"/>${C(5, 14)}`,
+  schiff: `<path ${S} d="M5 17l18-7M5 17l18-2M5 17l18 5M14 7v16"/>${C(5, 17)}`,
+  modschiff: `<path ${S} d="M8 16l15-8M8 16h15M8 16l15 6M15 6v17M4 12l4 4"/>`,
+  insidepitchfork: `<path ${S} d="M5 14l18-5M5 14l18 1M5 14l18 7M15 6v17"/>`,
+  fibext: `<path ${S} d="M9 6.5h15M9 11.5h15M9 16.5h15M9 21.5h15M4 21l3-12 2 7"/>`,
+  fibtrendtime: `<path ${S} d="M8.5 5v18M12.5 5v18M16.5 5v18M22.5 5v18M4 20l3-8 2 6"/>`,
+  fibfan: `<path ${S} d="M5 22.5L23 5.5M5 22.5L23 10M5 22.5L23 15M5 22.5L23 19.5"/>${C(5, 22.5)}`,
+  fibcircles: `<circle cx="14" cy="14" r="3" ${S}/><circle cx="14" cy="14" r="6" ${S}/><circle cx="14" cy="14" r="9.5" ${S}/>`,
+  fibarcs: `<path ${S} d="M5 22a9 9 0 0 1 18 0M8.5 22a5.5 5.5 0 0 1 11 0M5 22h18"/>`,
+  gannfan: `<path ${S} d="M5 22.5L23 5M5 22.5L23 12M5 22.5L23 18M5 22.5L12 5"/>${C(5, 22.5)}`,
+  gannbox: `<path ${S} d="M5.5 5.5h17v17h-17zM5.5 11.5h17M5.5 16.5h17M11.5 5.5v17M16.5 5.5v17"/>`,
+  cypher: `<path ${S} d="M5 20l4-13 4 7 4-9 6 15"/>${C(9, 7)}${C(13, 14)}${C(17, 5)}`,
+  headshoulders: `<path ${S} d="M3.5 19l3.5-7 3 4 4-10 4 10 3-4 3.5 7M3.5 16.5h21"/>`,
+  trianglepat: `<path ${S} d="M5 7l5 14 5-10 4 6 4-3"/><path ${S} opacity=".6" d="M5 7l18 8M10 21l13-6"/>`,
+  threedrives: `<path ${S} d="M4 21l3-6 2 3 4-8 2 3 5-9 4 3"/>`,
+  elliott_impulse: `<path ${S} d="M4 21l4-8 3 4 5-11 3 6 5-5"/>`,
+  elliott_correction: `<path ${S} d="M5 7l6 12 5-7 7 11"/>`,
+  elliott_triangle: `<path ${S} d="M4 6l4 15 4-11 4 8 3-5 4 3"/>`,
+  elliott_double: `<path ${S} d="M4 7l6 9 4-4 6 10 4-3"/>`,
+  elliott_triple: `<path ${S} d="M3 6l4 7 3-3 4 7 3-3 4 7 4-3"/>`,
+  cyclelines: `<path ${S} d="M6.5 5v18M12.5 5v18M18.5 5v18M24.5 5v18"/>`,
+  timecycles: `<path ${S} d="M3.5 20a4.5 4.5 0 0 1 9 0M12.5 20a4.5 4.5 0 0 1 9 0M3 20.5h22"/>`,
+  sineline: `<path ${S} d="M3 14c2.5-8 5-8 7.5 0s5 8 7.5 0 5-8 7 0"/>`,
+  anchoredvwap: `<path ${S} d="M6 22V8M6 15c4-3 6 2 10-1s5-5 8-5"/>${C(6, 15)}`,
+  fixedvp: `<path ${S} d="M5.5 5v18M5.5 7.5h9M5.5 11h14M5.5 14.5h17M5.5 18h11M5.5 21.5h6"/>`,
+  arrowmarker: `<path ${S} d="M5.5 19l9-9-2.5-2.5h9v9L18.5 14l-9 9z"/>`,
+  arrowup: `<path ${S} d="M14 5.5l7 7.5h-4v9.5h-6V13H7z"/>`,
+  arrowdown: `<path ${S} d="M14 22.5l7-7.5h-4V5.5h-6V15H7z"/>`,
+  path: `<path ${S} d="M5 21l5-9 6 5 6-10M18.5 6.5l3.5.5-.5 3.5"/>${C(5, 21)}${C(10, 12)}${C(16, 17)}`,
+  polyline: `<path ${S} d="M5 20l4-12 7 4 7-5-2 14z"/>${C(5, 20)}${C(9, 8)}${C(16, 12)}${C(23, 7)}`,
+  ellipse: `<ellipse cx="14" cy="14" rx="10" ry="6.5" ${S}/>`,
+  triangle: `<path ${S} d="M14 5.5l9 16H5z"/>`,
+  arc: `<path ${S} d="M5 19c3-11 15-11 18 0z"/>`,
+  curve: `<path ${S} d="M5 20c4-14 14-14 18 0"/>${C(5, 20)}${C(23, 20)}`,
+  doublecurve: `<path ${S} d="M4 18c4-12 8-12 10-4s6 8 10-4"/>`,
+  note: `<path ${S} d="M7.5 5.5h13v12l-5 5h-8zM15.5 22.5v-5h5M10.5 10h7M10.5 13.5h7"/>`,
+  pricenote: `<path ${S} d="M6 21l7-7M12.5 8.5h11v6h-11z"/>${C(6, 21)}`,
+  callout: `<path ${S} d="M5.5 6.5h17v10H14l-5 5v-5H5.5z"/>`,
+  comment: `<path ${S} d="M6.5 22.5V12a5.5 5.5 0 0 1 5.5-5.5h4a5.5 5.5 0 0 1 0 11h-4z"/>`,
+  flag: `<path ${S} d="M8.5 23V5.5M8.5 6h12l-3 4.5 3 4.5h-12"/>`,
+  // 還沒做的工具也給個圖示，選單看起來和 TradingView 一樣
+  demonstration: `<path ${S} d="M17 5.5l5.5 5.5-8 8h-3l-2.5-2.5v-3z"/><circle cx="8" cy="21" r="2.5" fill="currentColor" opacity=".5"/>`,
+  fibchannel: `<path ${S} d="M4 12l20-6M4 17l20-6M4 22l20-6"/>`,
+  fibspiral: `<path ${S} d="M14 14a2 2 0 1 1 2 2 4 4 0 1 1-4-4 7 7 0 1 1 7 7"/>`,
+  fibwedge: `<path ${S} d="M5 22L23 6M5 22l18-6M5 22a12 12 0 0 1 14-9"/>`,
+  pitchfan: `<path ${S} d="M5 14l18-8M5 14h18M5 14l18 8"/>`,
+  gannsquarefixed: `<path ${S} d="M5.5 5.5h17v17h-17zM5.5 5.5l17 17M22.5 5.5l-17 17"/>`,
+  gannsquare: `<path ${S} d="M5.5 5.5h17v17h-17zM5.5 14h17M14 5.5v17"/>`,
+  forecast: `<path ${S} d="M4 20l6-6 4 3 4-5M18 12l5-6M18 12l5 4"/>`,
+  barspattern: `<path ${S} d="M7.5 6v16M5.5 9.5h4v8h-4zM14 8v13M12 11h4v6h-4zM20.5 5v13M18.5 8h4v6h-4z"/>`,
+  ghostfeed: `<path ${S} stroke-dasharray="2 2" d="M7.5 6v16M5.5 9.5h4v8h-4zM18.5 7v14M16.5 10h4v7h-4z"/>`,
+  projection: `<path ${S} d="M5 22.5L23 6M5 22.5h18M23 6a17 17 0 0 1 0 16.5"/>`,
+  anchoredvp: `<path ${S} d="M5.5 5v18M5.5 8h10M5.5 12h15M5.5 16h12M5.5 20h7"/>${C(5.5, 23)}`,
+  rotrect: `<path ${S} d="M9 4.5l14.5 5-5 14L4 18.5z"/>`,
+  anchoredtext: `<path fill="currentColor" d="M8 6.5h12v3h-1v-2h-4.5v13H16v1h-4v-1h1.5v-13H9v2H8z"/><path ${S} d="M20.5 19.5l3 3"/>`,
+  table: `<path ${S} d="M5.5 6.5h17v15h-17zM5.5 11.5h17M5.5 16.5h17M11.5 6.5v15M17 6.5v15"/>`,
+  signpost: `<path ${S} d="M14 23V5.5M7.5 7.5h12l2.5 2.5-2.5 2.5h-12z"/>`,
+  image: `<path ${S} d="M5.5 6.5h17v15h-17zM5.5 18l5-5 4 4 3-3 5 5"/><circle cx="18" cy="10.5" r="1.5" ${S}/>`,
+  post: `<path ${S} d="M6.5 5.5h15v17h-15zM9.5 9.5h9M9.5 13h9M9.5 16.5h6"/>`,
+  idea: `<path ${S} d="M14 5.5a6 6 0 0 0-3.5 11V19h7v-2.5A6 6 0 0 0 14 5.5zM11 22.5h6"/>`,
+});
 
-const KEYS = { trend: 'Alt + T', hline: 'Alt + H', hray: 'Alt + J', vline: 'Alt + V', crossline: 'Alt + C', fib: 'Alt + F', rect: 'Alt + Shift + R', text: 'Alt + Shift + T' };
+const KEYS = { trend: 'Alt + T', hline: 'Alt + H', hray: 'Alt + J', vline: 'Alt + V', crossline: 'Alt + C', fib: 'Alt + F', rect: 'Alt + Shift + R' };   // 文字的 Alt + Shift + T 照樣能用，只是 TradingView 選單上沒標
 const EMOJIS = ['😀', '😂', '😍', '🤔', '😱', '😭', '😎', '🤑', '👍', '👎', '👏', '🙏', '💪', '👀', '🔥', '🚀', '💰', '💎', '📈', '📉', '🎯', '⚠️', '❌', '✅', '⭐', '❤️', '💡', '🐂', '🐻', '🌙', '⏰', '🔔'];
 
 // tool id -> 繪圖類型（大部分相同，箭頭線另外命名避免和游標的「箭頭」衝突）
 const TOOL_TYPE = { arrow_tool: 'arrow' };
-const nameOf = id => ({ cross: '十字線', dot: '點', arrow: '箭頭', eraser: '橡皮擦' }[id] || TOOL_NAMES[TOOL_TYPE[id] || id]);
+const nameOf = id => ({ cross: '十字線', dot: '點點', arrow: '箭頭', eraser: '清除' }[id] || SOON[id] || TOOL_NAMES[TOOL_TYPE[id] || id]);
 
+// 分組、順序、名稱照 TradingView 網頁版左側工具列（2026-11 對照）
 export const GROUPS = [
-  { id: 'cursors', title: '游標', sections: [['游標', ['cross', 'dot', 'arrow']], ['', ['eraser']]] },
-  { id: 'lines', title: '趨勢線工具', sections: [['線條', ['trend', 'ray', 'extended', 'arrow_tool']], ['水平 / 垂直', ['hline', 'hray', 'vline', 'crossline']], ['通道', ['channel']]] },
-  { id: 'fibs', title: '江恩與斐波那契工具', sections: [['斐波那契', ['fib', 'fibtime']]] },
-  { id: 'patterns', title: '型態', sections: [['諧波型態', ['xabcd', 'abcd']]] },
-  { id: 'forecast', title: '預測和測量工具', sections: [['預測', ['long', 'short']], ['測量', ['pricerange', 'daterange', 'datepricerange']]] },
-  { id: 'shapes', title: '幾何形狀', sections: [['筆刷', ['brush', 'highlighter']], ['形狀', ['rect', 'circle']]] },
-  { id: 'annot', title: '註解工具', sections: [['文字與註解', ['text', 'pricelabel']]] },
+  { id: 'cursors', title: '游標', sections: [['', ['cross', 'dot', 'arrow', 'demonstration', 'eraser']]] },
+  { id: 'lines', title: '趨勢線工具', sections: [
+    ['線', ['trend', 'ray', 'infoline', 'extended', 'trendangle', 'hline', 'hray', 'vline', 'crossline']],
+    ['通道', ['channel', 'regression', 'flattop', 'disjoint']],
+    ['分叉線', ['pitchfork', 'schiff', 'modschiff', 'insidepitchfork']]] },
+  { id: 'fibs', title: '江恩與斐波那契工具', sections: [
+    ['斐波那契', ['fib', 'fibext', 'fibchannel', 'fibtime', 'fibfan', 'fibtrendtime', 'fibcircles', 'fibspiral', 'fibarcs', 'fibwedge', 'pitchfan']],
+    ['江恩', ['gannbox', 'gannsquarefixed', 'gannsquare', 'gannfan']]] },
+  { id: 'patterns', title: '型態', sections: [
+    ['圖表形態', ['xabcd', 'cypher', 'headshoulders', 'abcd', 'trianglepat', 'threedrives']],
+    ['艾略特波浪', ['elliott_impulse', 'elliott_correction', 'elliott_triangle', 'elliott_double', 'elliott_triple']],
+    ['循環', ['cyclelines', 'timecycles', 'sineline']]] },
+  { id: 'forecast', title: '預測和測量工具', sections: [
+    ['預測', ['long', 'short', 'forecast', 'barspattern', 'ghostfeed', 'projection']],
+    ['基於成交量', ['anchoredvwap', 'fixedvp', 'anchoredvp']],
+    ['測量', ['pricerange', 'daterange', 'datepricerange']]] },
+  { id: 'shapes', title: '幾何形狀', sections: [
+    ['筆刷', ['brush', 'highlighter']],
+    ['箭頭', ['arrowmarker', 'arrow_tool', 'arrowup', 'arrowdown']],
+    ['形狀', ['rect', 'rotrect', 'path', 'circle', 'ellipse', 'polyline', 'triangle', 'arc', 'curve', 'doublecurve']]] },
+  { id: 'annot', title: '註解工具', sections: [
+    ['文字和筆記', ['text', 'note', 'pricenote', 'anchoredtext', 'table', 'callout', 'comment', 'pricelabel', 'signpost', 'flag']],
+    ['內容', ['image', 'post', 'idea']]] },
   { id: 'icons', title: '圖示', emoji: true },
   'sep',
   { id: 'measure', title: '測量', single: true },
@@ -74,7 +160,7 @@ export const GROUPS = [
   { id: 'trash', title: '移除物件', menuOnly: true, menu: [['drawings', '移除繪圖'], ['indicators', '移除指標'], ['all', '移除繪圖和指標']] },
 ];
 
-export function buildLeftToolbar({ root, flyout, drawings, saved = {}, onCursorMode, onHide, onRemove, onSaveState }) {
+export function buildLeftToolbar({ root, flyout, drawings, saved = {}, onCursorMode, onHide, onRemove, onSaveState, onSoon }) {
   const current = { cursors: 'cross', lines: 'trend', fibs: 'fib', patterns: 'xabcd', forecast: 'long', shapes: 'brush', annot: 'text', ...saved.current };
   const st = { magnet: 'weak', hide: 'drawings', emoji: saved.emoji || '😀', hideOn: null };
   drawings.emoji = st.emoji;
@@ -155,6 +241,7 @@ export function buildLeftToolbar({ root, flyout, drawings, saved = {}, onCursorM
     flyout.onclick = e => {
       const t = e.target.closest('[data-tool],[data-emoji],[data-menu]');
       if (!t) return;
+      if (t.dataset.tool && SOON[t.dataset.tool]) { onSoon?.(SOON[t.dataset.tool]); closeFlyout(); return; }
       if (t.dataset.tool) { current[g.id] = t.dataset.tool; activate(t.dataset.tool); }
       else if (t.dataset.emoji) { st.emoji = drawings.emoji = t.dataset.emoji; activate('emoji'); }
       else if (g.id === 'magnet') { st.magnet = t.dataset.menu; drawings.magnet = drawings.magnet === st.magnet ? 'off' : st.magnet; }

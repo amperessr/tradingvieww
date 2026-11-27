@@ -2,7 +2,9 @@
 // 全部畫在一個掛在主 K 線 series 上的 primitive 裡；滑鼠互動在 chart 容器上以 capture 攔截，
 // 這樣拖曳繪圖時不會同時拖動圖表。
 
-const FONT = '-apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, "Microsoft JhengHei", sans-serif';
+import { EXTRA, extraTextPos } from './tools-extra.js';
+
+export const FONT = '-apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, "Microsoft JhengHei", sans-serif';
 const BLUE = '#2962ff', GREEN = '#089981', RED = '#f23645', GRAY = '#808080';
 const FIB_LEVELS = [
   { v: 0, c: GRAY }, { v: 0.236, c: RED }, { v: 0.382, c: '#ff9800' }, { v: 0.5, c: '#4caf50' },
@@ -36,12 +38,19 @@ const DEFAULTS = {
 };
 export const TOOL_NAMES = {
   trend: '趨勢線', ray: '射線', extended: '延長線', arrow: '箭頭', hline: '水平線', hray: '水平射線',
-  vline: '垂直線', crossline: '十字線', channel: '平行通道', rect: '矩形', circle: '圓形',
-  fib: '斐波那契回撤', fibtime: '斐波那契時間週期', abcd: 'ABCD 型態', xabcd: 'XABCD 型態',
+  vline: '垂直線', crossline: '十字線', channel: '平行通道', rect: '矩形', circle: '圓',
+  fib: '斐波那契回撤', fibtime: '斐波那契時區', abcd: 'ABCD形態', xabcd: 'XABCD形態',
   pricerange: '價格範圍', daterange: '日期範圍', datepricerange: '日期和價格範圍', measure: '測量',
   brush: '筆刷', highlighter: '螢光筆', text: '文字', pricelabel: '價格標籤', emoji: '圖示',
   long: '多頭倉位', short: '空頭倉位',
 };
+
+// 補齊的其他工具（tools-extra.js）併進同一張表
+for (const [k, v] of Object.entries(EXTRA)) {
+  POINTS[k] = v.points;
+  DEFAULTS[k] = v.defaults;
+  TOOL_NAMES[k] = v.name;
+}
 
 class DrawingLayer {
   constructor(mgr) {
@@ -227,7 +236,7 @@ export class Drawings {
       if (ignore(e)) return;
       const { x, y } = this._local(e);
       const hit = this._hitTest(x, y);
-      if (hit && hit.d.type === 'text') { e.stopPropagation(); this._editText(hit.d); }
+      if (hit && (hit.d.type === 'text' || EXTRA[hit.d.type]?.text)) { e.stopPropagation(); this._editText(hit.d); }
     }, true);
 
     window.addEventListener('pointermove', e => {
@@ -258,6 +267,7 @@ export class Drawings {
     document.addEventListener('keydown', e => {
       if (e.target.matches('input, textarea')) return;
       if ((e.key === 'Delete' || e.key === 'Backspace') && this.selected) { this.deleteSelected(); e.preventDefault(); }
+      else if (e.key === 'Enter' && this.creating && POINTS[this.creating.d.type] === Infinity) { this._cancelCreate(); }
       else if (e.key === 'Escape') {
         if (this.creating) this._cancelCreate();
         this.measure = this.zoomBox = null;
@@ -332,6 +342,11 @@ export class Drawings {
 
   _addPoint(x, y) {
     const d = this.creating.d;
+    if (POINTS[d.type] === Infinity && d.p.length >= 2) {
+      const prev = this._xy(d.p[d.p.length - 2]), first = this._xy(d.p[0]);
+      if (Math.hypot(prev.x - x, prev.y - y) <= 6) { d.p.pop(); this._finishCreate(); return; }
+      if (d.type === 'polyline' && d.p.length >= 4 && Math.hypot(first.x - x, first.y - y) <= 8) { d.p.pop(); d.closed = true; this._finishCreate(); return; }
+    }
     d.p[d.p.length - 1] = this._pt(x, y);
     if (d.p.length >= POINTS[d.type]) { this._finishCreate(); return; }
     d.p.push(this._pt(x, y));
@@ -348,6 +363,8 @@ export class Drawings {
 
   _cancelCreate() {
     const d = this.creating.d;
+    // 路徑／折線：按 Esc 就用已經點好的點結束
+    if (POINTS[d.type] === Infinity && d.p.length > 2) { d.p.pop(); this._finishCreate(); return; }
     this.creating = null;
     if (d.type === 'measure') this.measure = null;
     else this.list.splice(this.list.indexOf(d), 1);
@@ -358,6 +375,8 @@ export class Drawings {
     this._select(d);
     this._commit();
     if (!this.stayInDrawing) this.onToolDone();
+    // 帶文字的工具（筆記、標註、評論）畫好就直接打字
+    if (EXTRA[d.type]?.text) setTimeout(() => this._editText(d), 30);
   }
 
   _finishZoom() {
@@ -372,13 +391,16 @@ export class Drawings {
   }
 
   _editText(d, isNew = false) {
-    const { x, y } = this._xy(d.p[0]);
+    const ex = EXTRA[d.type];
+    const { x, y } = extraTextPos(this, d) ?? this._xy(d.p[0]);
     const ta = document.createElement('textarea');
     ta.className = 'txt-editor';
-    ta.value = d.text || '';
+    const old = d.text || '';
+    ta.value = old;
     ta.style.left = `${x}px`;
     ta.style.top = `${y}px`;
-    ta.style.color = d.color;
+    ta.style.color = ex?.text ? '#ffffff' : d.color;
+    if (ex?.text) { d.text = ' '; this.update(); setTimeout(() => ta.select(), 0); }   // 編輯時框裡先清空，避免字疊兩層
     ta.style.fontSize = `${d.size}px`;
     this.wrap.appendChild(ta);
     setTimeout(() => ta.focus(), 0);
@@ -389,7 +411,9 @@ export class Drawings {
       ta.remove();
       const text = ta.value.trim();
       if (!ok || !text) {
-        if (!isNew && !text) { this.list.splice(this.list.indexOf(d), 1); this._select(null); this._commit(); }
+        if (!ok || isNew) d.text = old;
+        if (!isNew && ok && !text) { this.list.splice(this.list.indexOf(d), 1); this._select(null); this._commit(); }
+        else this.update();
         if (isNew) this.onToolDone();
         return;
       }
@@ -470,6 +494,7 @@ export class Drawings {
   _handles(d) {
     if (d.p) {
       const P = d.p.map(q => this._xy(q));
+      if (EXTRA[d.type]?.handles) return EXTRA[d.type].handles.call(this, d, P);
       switch (d.type) {
         case 'hline': case 'vline': case 'crossline': case 'text': case 'emoji': case 'pricelabel':
         case 'brush': case 'highlighter':
@@ -511,6 +536,12 @@ export class Drawings {
     const P = d.p.map(q => this._xy(q));
     if (P.some(p => p.x == null || p.y == null) && !['hline', 'vline'].includes(d.type)) return false;
     const seg = (a, b) => distToSeg(x, y, a, b) <= 5;
+    const ex = EXTRA[d.type];
+    if (ex) {
+      if (ex.hit) return !!ex.hit.call(this, d, P, x, y);
+      for (let i = 1; i < P.length; i++) if (seg(P[i - 1], P[i])) return true;
+      return false;
+    }
     switch (d.type) {
       case 'trend': case 'arrow': return seg(P[0], P[1]);
       case 'ray': return seg(P[0], extendPt(P[0], P[1]));
@@ -608,6 +639,7 @@ export class Drawings {
     const line = (a, b) => { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); };
     const hpx = y => Math.round(y) + 0.5;
     this._stroke(ctx, d);
+    if (EXTRA[d.type]) { EXTRA[d.type].draw.call(this, ctx, d, P, W, H, active); return; }
     switch (d.type) {
       case 'trend': line(P[0], P[1]); break;
       case 'ray': line(P[0], extendPt(P[0], P[1])); break;
@@ -909,25 +941,27 @@ export class Drawings {
     // 數據標籤預設一直顯示（錄影時滑鼠不在框上也看得到），可在浮動工具列關掉
     if (!active && d.hideStats) return;
     const risk = Math.abs(d.entry - d.sl), reward = Math.abs(d.tp - d.entry);
+    // 文字格式照 TradingView 的多頭／空頭倉位工具：
+    //   目標：942.6 (1.526%) 9,426, 金額：1250
+    //   停損：942.6 (1.526%) 9,426, 金額：750
+    //   未平倉盈虧：-293.8, 數量：0.265 ／ 風險/報酬比：1
+    // 金額用本金 × 槓桿換算的數量來算（和下單、右邊交易線一致）
     const num = (v, dp = 2) => v.toLocaleString('en-US', { maximumFractionDigits: dp });
     const money = v => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const pct = v => ((v / d.entry) * 100).toFixed(2);
-    const sgn = v => (v < 0 ? '−' : '+');
+    const pct = v => ((v / d.entry) * 100).toFixed(3);
+    const ticks = v => Math.round(v * 10 ** this.getPrecision()).toLocaleString('en-US');
     const win = this.positionMoney(d, reward), lose = this.positionMoney(d, -risk), now = this.positionMoney(d, pnl);
-    const liqFirst = lose.roe <= -100;   // 停損比強平價還遠：會先被強平
+    const liqFirst = lose.roe <= -100;   // 停損比強平價還遠：會先被強平，最多虧掉本金
     const cx = x1 + w / 2;
     const top = Math.min(yT, yS), bottom = Math.max(yT, yS);
-    const fs = d.labelSize ?? 11;                 // 標籤字體大小（浮動工具列可調）
+    const fs = d.labelSize ?? 11;                 // 標籤字體大小（浮動工具列可調；使用者覺得 TradingView 的 12 太大，預設 11）
     const gap = Math.round(fs * 0.65) + 4;
     const tY = long ? top - gap : bottom + gap, sY = long ? bottom + gap : top - gap;
-    this.labelRects.push(box(ctx, cx, tY, [`目標：${this.fmt(reward)} (${pct(reward)}%)，盈利 +${money(win.usdt)} USDT (+${num(win.roe)}%)`], GREEN, false, fs));
-    this.labelRects.push(box(ctx, cx, sY, [liqFirst
-      ? `停損：${this.fmt(risk)} (${pct(risk)}%)，超過強平價 ${this.fmt(this.liqPrice(d))}，最多虧損 −${money(win.margin)} USDT`
-      : `停損：${this.fmt(risk)} (${pct(risk)}%)，虧損 −${money(-lose.usdt)} USDT (${num(lose.roe)}%)`], RED, false, fs));
-    const first = !st.open ? `等待進場：${this.fmt(d.entry)}`
-      : st.close?.kind === 'liq' ? `已強平：−${money(now.margin)} USDT (−100%)`
-      : `${st.close ? '已平倉盈虧' : '未平倉盈虧'}：${sgn(now.usdt)}${money(Math.abs(now.usdt))} USDT (${sgn(now.roe)}${num(Math.abs(now.roe))}%)`;
-    this.labelRects.push(box(ctx, cx, yE, [first, `本金 ${num(now.margin)} USDT × ${num(now.lev)} 倍，風險報酬比 ${num(reward / risk)}`],
+    this.labelRects.push(box(ctx, cx, tY, [`目標：${this.fmt(reward)} (${pct(reward)}%) ${ticks(reward)}, 金額：${money(win.usdt)}`], GREEN, false, fs));
+    this.labelRects.push(box(ctx, cx, sY, [`停損：${this.fmt(risk)} (${pct(risk)}%) ${ticks(risk)}, 金額：${money(liqFirst ? win.margin : -lose.usdt)}${liqFirst ? '（先強平）' : ''}`], RED, false, fs));
+    const pnlTxt = st.close?.kind === 'liq' ? money(-now.margin) : money(now.usdt);
+    const first = `${st.close ? '已平倉盈虧' : '未平倉盈虧'}：${st.open ? pnlTxt : '0.00'}, 數量：${num(now.qty, 3)}`;
+    this.labelRects.push(box(ctx, cx, yE, [first, `風險/報酬比：${num(reward / risk)}`],
       !st.open ? '#5d606b' : pnl >= 0 ? GREEN : RED, d === this.selected, fs));
   }
 
@@ -992,7 +1026,7 @@ function migrate(d) {
   for (const [k, v] of Object.entries(DEFAULTS[d.type] || {})) d[k] ??= v;
 }
 
-function box(ctx, cx, cy, lines, bg, border = false, size = 12) {
+export function box(ctx, cx, cy, lines, bg, border = false, size = 12) {
   ctx.font = `${size}px ${FONT}`;
   const padX = Math.round(size * 0.55), lh = Math.round(size * 1.3);
   const w = Math.max(...lines.map(l => ctx.measureText(l).width)) + padX * 2;
@@ -1010,7 +1044,7 @@ function box(ctx, cx, cy, lines, bg, border = false, size = 12) {
   return { x, y, w, h };
 }
 
-function tag(ctx, cx, cy, text, bg) {
+export function tag(ctx, cx, cy, text, bg) {
   ctx.font = `12px ${FONT}`;
   const w = ctx.measureText(text).width + 10;
   ctx.fillStyle = bg;
@@ -1023,24 +1057,24 @@ function tag(ctx, cx, cy, text, bg) {
   ctx.fillText(text, cx, cy + 0.5);
 }
 
-function duration(sec) {
+export function duration(sec) {
   const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
   return [d && `${d}天`, h && `${h}小時`, m && `${m}分`].filter(Boolean).join(' ') || '0分';
 }
 
-function extendPt(a, b) {
+export function extendPt(a, b) {
   const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
   return { x: b.x + (dx / len) * 1e4, y: b.y + (dy / len) * 1e4 };
 }
 
-function distToSeg(px, py, a, b) {
+export function distToSeg(px, py, a, b) {
   const dx = b.x - a.x, dy = b.y - a.y;
   const len = dx * dx + dy * dy;
   const t = len ? Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / len)) : 0;
   return Math.hypot(px - (a.x + t * dx), py - (a.y + t * dy));
 }
 
-function pointInPoly(x, y, poly) {
+export function pointInPoly(x, y, poly) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const a = poly[i], b = poly[j];

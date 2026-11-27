@@ -275,6 +275,7 @@ function setCursorMode(m) {
 const toolbar = buildLeftToolbar({
   root: $('#lefttools'), flyout: $('#flyout'), drawings, saved: toolbarState,
   onCursorMode: setCursorMode,
+  onSoon: name => toast(name, '這個工具還沒做，之後會補上', 'info'),
   onHide: mode => {
     drawings.hidden = mode === 'drawings' || mode === 'all';
     drawings.update();
@@ -844,13 +845,13 @@ function renderFloatTb(d) {
   if (!d) { ftb.hidden = true; ftbPop = null; return; }
   const hasColor = d.color != null;
   const hasWidth = d.width != null && d.type !== 'highlighter';
-  const lineStyle = ['trend', 'ray', 'extended', 'arrow', 'hline', 'hray', 'vline', 'crossline', 'channel', 'rect', 'circle'].includes(d.type);
+  const lineStyle = hasWidth && !['brush', 'fixedvp', 'anchoredvwap'].includes(d.type);
   const swatch = c => `<span class="ft-swatch" style="background:${c}"></span>`;
   const styleIcon = s => `<svg viewBox="0 0 28 28" width="28" height="28"><path stroke="currentColor" stroke-width="2" ${s === 'dashed' ? 'stroke-dasharray="5 3"' : s === 'dotted' ? 'stroke-dasharray="1.5 3" stroke-linecap="round"' : ''} d="M5 14h18"/></svg>`;
   ftb.innerHTML = `
     <span class="ft-grip" title="拖曳"><svg viewBox="0 0 8 18" width="8" height="18"><g fill="currentColor"><circle cx="2" cy="4" r="1"/><circle cx="6" cy="4" r="1"/><circle cx="2" cy="9" r="1"/><circle cx="6" cy="9" r="1"/><circle cx="2" cy="14" r="1"/><circle cx="6" cy="14" r="1"/></g></svg></span>
     ${hasColor ? `<button class="ft-btn ${ftbPop === 'color' ? 'open' : ''}" data-pop="color" title="顏色">${swatch(d.color)}</button>` : ''}
-    ${d.type === 'text' ? `<button class="ft-btn ${ftbPop === 'size' ? 'open' : ''}" data-pop="size" title="字體大小">${d.size}</button>` : ''}
+    ${['text', 'note', 'callout', 'comment'].includes(d.type) ? `<button class="ft-btn ${ftbPop === 'size' ? 'open' : ''}" data-pop="size" title="字體大小">${d.size}</button>` : ''}
     ${d.type === 'long' || d.type === 'short' ? `<button class="ft-btn ft-trade-btn ${ftbPop === 'trade' ? 'open' : ''}" data-pop="trade" title="本金與槓桿（和下單共用）"><span>本金 ${state.trade.margin}U × ${state.trade.leverage}x</span></button>` : ''}
     ${d.type === 'long' || d.type === 'short' ? `<button class="ft-btn ${ftbPop === 'lsize' ? 'open' : ''}" data-pop="lsize" title="標籤字體大小"><svg viewBox="0 0 28 28" width="28" height="28"><path fill="currentColor" d="M8 8.5h9v2h-1v-1h-2.5v9H15v1h-5v-1h1.5v-9H9v1H8zM17.5 13.5h5v1h-2v5h1v1h-3v-1h1v-5h-2z"/></svg><span>${d.labelSize ?? 11}</span></button>` : ''}
     ${hasWidth ? `<button class="ft-btn ${ftbPop === 'width' ? 'open' : ''}" data-pop="width" title="線寬"><svg viewBox="0 0 28 28" width="28" height="28"><path stroke="currentColor" stroke-width="${d.width}" d="M6 14h16"/></svg><span>${d.width}px</span></button>` : ''}
