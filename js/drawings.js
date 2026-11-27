@@ -294,9 +294,6 @@ export class Drawings {
       const risk = Math.abs(this.series.coordinateToPrice(y) - this.series.coordinateToPrice(y + h * 0.08));
       const dir = type === 'long' ? 1 : -1;
       Object.assign(d, { t1: pt.t, t2: pt.t + 30 * this.getStep(), entry: pt.price, sl: this._round(pt.price - dir * risk), tp: this._round(pt.price + dir * risk) });
-      const tr = this.getTrade?.() ?? {};
-      d.margin = tr.margin ?? POS_MARGIN;
-      d.leverage = tr.leverage ?? POS_LEVERAGE;
       // 放在最新 K 線上或右邊的空白處（例如重播時）：只看之後才出現的 K 線，價格碰到進場價才算開倉
       const bars = this.getBars();
       if (bars.length && pt.t >= bars[bars.length - 1].time) d.after = bars[bars.length - 1].time;
@@ -848,16 +845,24 @@ export class Drawings {
   }
 
   // 部位框的強平價（簡化：不計維持保證金率）
+  // 部位框和下單共用同一組本金／槓桿（右上「本金 × 槓桿」、下單面板、部位框浮動工具列改的都是同一組），
+  // 這樣框中間算的盈虧才會和右邊交易線上的一樣
+  _trade() {
+    const tr = this.getTrade?.() ?? {};
+    return { margin: tr.margin ?? POS_MARGIN, lev: tr.leverage ?? POS_LEVERAGE };
+  }
+
   liqPrice(d) {
-    const lev = d.leverage ?? POS_LEVERAGE;
+    const { lev } = this._trade();
     if (lev <= 1) return null;
     return this._round(d.type === 'long' ? d.entry * (1 - 1 / lev) : d.entry * (1 + 1 / lev));
   }
 
   // 部位框的倉位數量與盈虧（USDT、收益率）
   positionMoney(d, priceMove) {
-    const margin = d.margin ?? POS_MARGIN, lev = d.leverage ?? POS_LEVERAGE;
-    const qty = (margin * lev) / d.entry;
+    const { margin, lev } = this._trade();
+    // 數量和實際下單一樣四捨五入（同一個函式），盈虧才會對得上
+    const qty = this.getQty ? this.getQty(d.entry) : (margin * lev) / d.entry;
     const usdt = qty * priceMove;
     return { margin, lev, qty, usdt, roe: (usdt / margin) * 100 };
   }

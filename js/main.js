@@ -259,6 +259,7 @@ const drawings = new Drawings({
   getBars: () => state.bars, getStep: () => intervalSec(state.interval), getPrecision: () => state.precision,
   fmt: p => fmt(p), fmtTime, fmtVol,
   getTrade: () => state.trade,
+  getQty: price => qtyFor(price),
   onToolDone: () => toolbar.cursorReset(),
   onChange: () => { renderTree(); toolbar?.render(); checkPositionHits(false); },
   onSelect: d => { renderFloatTb(d); renderTree(); },
@@ -633,6 +634,9 @@ function setTrade(patch) {
   if ('autoTP' in patch) state.trade.autoTP = !!patch.autoTP;
   if ('autoSL' in patch) state.trade.autoSL = !!patch.autoSL;
   renderLev(); renderTicket(); syncTradeLines(); savePrefs();
+  // 部位框也用同一組本金／槓桿：重畫，浮動工具列上的「本金 × 槓桿」也跟著更新
+  drawings.update();
+  if (drawings.selected) renderFloatTb(drawings.selected);
 }
 $('#qtLev').addEventListener('click', e => {
   e.stopPropagation();
@@ -847,7 +851,7 @@ function renderFloatTb(d) {
     <span class="ft-grip" title="拖曳"><svg viewBox="0 0 8 18" width="8" height="18"><g fill="currentColor"><circle cx="2" cy="4" r="1"/><circle cx="6" cy="4" r="1"/><circle cx="2" cy="9" r="1"/><circle cx="6" cy="9" r="1"/><circle cx="2" cy="14" r="1"/><circle cx="6" cy="14" r="1"/></g></svg></span>
     ${hasColor ? `<button class="ft-btn ${ftbPop === 'color' ? 'open' : ''}" data-pop="color" title="顏色">${swatch(d.color)}</button>` : ''}
     ${d.type === 'text' ? `<button class="ft-btn ${ftbPop === 'size' ? 'open' : ''}" data-pop="size" title="字體大小">${d.size}</button>` : ''}
-    ${d.type === 'long' || d.type === 'short' ? `<button class="ft-btn ft-trade-btn ${ftbPop === 'trade' ? 'open' : ''}" data-pop="trade" title="這個部位框的本金與槓桿"><span>本金 ${d.margin ?? 100}U × ${d.leverage ?? 10}x</span></button>` : ''}
+    ${d.type === 'long' || d.type === 'short' ? `<button class="ft-btn ft-trade-btn ${ftbPop === 'trade' ? 'open' : ''}" data-pop="trade" title="本金與槓桿（和下單共用）"><span>本金 ${state.trade.margin}U × ${state.trade.leverage}x</span></button>` : ''}
     ${d.type === 'long' || d.type === 'short' ? `<button class="ft-btn ${ftbPop === 'lsize' ? 'open' : ''}" data-pop="lsize" title="標籤字體大小"><svg viewBox="0 0 28 28" width="28" height="28"><path fill="currentColor" d="M8 8.5h9v2h-1v-1h-2.5v9H15v1h-5v-1h1.5v-9H9v1H8zM17.5 13.5h5v1h-2v5h1v1h-3v-1h1v-5h-2z"/></svg><span>${d.labelSize ?? 11}</span></button>` : ''}
     ${hasWidth ? `<button class="ft-btn ${ftbPop === 'width' ? 'open' : ''}" data-pop="width" title="線寬"><svg viewBox="0 0 28 28" width="28" height="28"><path stroke="currentColor" stroke-width="${d.width}" d="M6 14h16"/></svg><span>${d.width}px</span></button>` : ''}
     ${lineStyle ? `<button class="ft-btn ${ftbPop === 'style' ? 'open' : ''}" data-pop="style" title="線條樣式">${styleIcon(d.style)}</button>` : ''}
@@ -870,8 +874,8 @@ function popHtml(d) {
   if (ftbPop === 'color') return `<div class="ft-pop"><div class="ft-colors">${PALETTE.map(c => `<button data-color="${c}" class="${c === d.color ? 'on' : ''}" style="background:${c}"></button>`).join('')}</div></div>`;
   if (ftbPop === 'width') return `<div class="ft-pop ft-list">${[1, 2, 3, 4].map(w => `<button data-width="${w}" class="${w === d.width ? 'on' : ''}"><svg viewBox="0 0 40 10" width="40" height="10"><path stroke="currentColor" stroke-width="${w}" d="M2 5h36"/></svg>${w}px</button>`).join('')}</div>`;
   if (ftbPop === 'trade') return `<div class="ft-pop ft-trade">
-      <label class="lev-row"><span>本金</span><span class="op-input"><input data-field="margin" value="${d.margin ?? 100}"><span class="op-unit">USDT</span></span></label>
-      <label class="lev-row"><span>槓桿</span><span class="op-input"><input data-field="leverage" value="${d.leverage ?? 10}"><span class="op-unit">倍</span></span></label>
+      <label class="lev-row"><span>本金</span><span class="op-input"><input data-field="margin" value="${state.trade.margin}"><span class="op-unit">USDT</span></span></label>
+      <label class="lev-row"><span>槓桿</span><span class="op-input"><input data-field="leverage" value="${state.trade.leverage}"><span class="op-unit">倍</span></span></label>
     </div>`;
   if (ftbPop === 'lsize') return `<div class="ft-pop ft-list">${[9, 10, 11, 12, 13, 14].map(s => `<button data-lsize="${s}" class="${s === (d.labelSize ?? 11) ? 'on' : ''}">${s}${s === 11 ? '（預設）' : ''}</button>`).join('')}</div>`;
   if (ftbPop === 'size') return `<div class="ft-pop ft-list">${[10, 12, 14, 16, 20, 24, 28, 40].map(s => `<button data-size="${s}" class="${s === d.size ? 'on' : ''}">${s}</button>`).join('')}</div>`;
@@ -891,8 +895,7 @@ ftb.addEventListener('change', e => {
   const f = e.target.dataset.field, d = drawings.selected;
   if (!f || !d) return;
   const v = parseFloat(e.target.value);
-  const val = f === 'leverage' ? cleanLeverage(v) : cleanMargin(v);
-  if (val != null) drawings.setStyle({ [f]: val });
+  if (f === 'margin' || f === 'leverage') { setTrade({ [f]: v }); return; }
 });
 ftb.addEventListener('click', e => {
   const d = drawings.selected;
