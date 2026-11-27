@@ -253,6 +253,8 @@ const realBroker = new Broker();
 const replayBroker = new Broker({ storeKey: null });
 let broker = realBroker;
 for (const b of [realBroker, replayBroker]) b.formatPrice = (sym, p) => fmt(p, sym === state.symbol ? state.precision : symbolMeta(sym).precision);
+// 成交時記下當下那根 K 棒的時間（重播時是重播到的那根），用來在圖上畫成交箭頭
+for (const b of [realBroker, replayBroker]) b.clock = () => state.bars[state.bars.length - 1]?.time ?? null;
 const indicators = new IndicatorManager(chart, () => state.bars, () => state.precision, () => { renderLegend(); renderTree(); savePrefs(); }, () => mainSeries);
 const drawings = new Drawings({
   chart, series: mainSeries, wrap,
@@ -264,7 +266,12 @@ const drawings = new Drawings({
   onChange: () => { renderTree(); toolbar?.render(); checkPositionHits(false); },
   onSelect: d => { renderFloatTb(d); renderTree(); },
 });
-const tradeLines = new TradeLines({ chart, series: mainSeries, wrap, overlay: $('#tradeOverlay'), round: roundP, getAvoid: () => drawings.labelRects });
+const tradeLines = new TradeLines({
+  chart, series: mainSeries, wrap, overlay: $('#tradeOverlay'), round: roundP, getAvoid: () => drawings.labelRects,
+  getBars: () => state.bars, fmt: p => fmt(p),
+  // 成交箭頭（同 TradingView）：這個商品已成交的單
+  getFills: () => broker.history.filter(o => o.status === '已成交' && o.symbol === state.symbol && o.barTime != null).map(o => ({ t: o.barTime, side: o.side })),
+});
 
 function setCursorMode(m) {
   state.cursorMode = m;
@@ -781,32 +788,33 @@ function syncTradeLines() {
     const est = (p, kind) => pnlText(kind, (p - pos.avg) * pos.qty * dir, posMargin(pos));
     const upnl = broker.unrealized(sym);
     descs.push({
-      key: 'pos', price: pos.avg, color: dir > 0 ? BLUE : RED,
+      key: 'pos', kind: 'pos', group: 'pos', dir, price: pos.avg, color: dir > 0 ? BLUE : RED,
       text: () => ({ text: pnlStr(upnl, posMargin(pos)), cls: upnl >= 0 ? 'pos' : 'neg' }),
-      qty: `${dir > 0 ? '' : '−'}${pos.qty}`, qtyFill: true, onPct: togglePct, pctOn: state.pnlMode === 'pct', onClose: () => broker.closePosition(sym), closeTitle: '平倉',
+      qty: `${dir > 0 ? '' : '−'}${pos.qty}`, onPct: togglePct,
+      onClose: () => broker.closePosition(sym), closeTitle: '平倉', onReverse: () => broker.reversePosition(sym),
       addTP: pos.tp == null ? { text: p => est(p, '止盈'), onCommit: p => broker.modifyPosition(sym, { tp: p }) } : null,
       addSL: pos.sl == null ? { text: p => est(p, '止損'), onCommit: p => broker.modifyPosition(sym, { sl: p }) } : null,
     });
-    if (pos.tp != null) descs.push({ key: 'pos-tp', price: pos.tp, color: GREEN, text: p => est(p, '止盈'), qty: pos.qty,
-      onClose: () => broker.modifyPosition(sym, { tp: null }), closeTitle: '移除止盈', onCommit: p => broker.modifyPosition(sym, { tp: p }) });
-    if (pos.sl != null) descs.push({ key: 'pos-sl', price: pos.sl, color: ORANGE, text: p => est(p, '止損'), qty: pos.qty,
-      onClose: () => broker.modifyPosition(sym, { sl: null }), closeTitle: '移除止損', onCommit: p => broker.modifyPosition(sym, { sl: p }) });
+    if (pos.tp != null) descs.push({ key: 'pos-tp', kind: 'br', group: 'pos', price: pos.tp, color: GREEN, text: p => est(p, '止盈'), qty: pos.qty,
+      onClose: () => broker.modifyPosition(sym, { tp: null }), closeTitle: '取消停利', onCommit: p => broker.modifyPosition(sym, { tp: p }) });
+    if (pos.sl != null) descs.push({ key: 'pos-sl', kind: 'br', group: 'pos', price: pos.sl, color: ORANGE, text: p => est(p, '止損'), qty: pos.qty,
+      onClose: () => broker.modifyPosition(sym, { sl: null }), closeTitle: '取消停損', onCommit: p => broker.modifyPosition(sym, { sl: p }) });
   }
 
   for (const o of broker.orders.filter(x => x.symbol === sym)) {
     const dir = o.side === 'buy' ? 1 : -1;
     const est = (p, kind) => pnlText(kind, (p - o.price) * o.qty * dir, (o.qty * o.price) / (o.leverage || 1));
     descs.push({
-      key: `ord-${o.id}`, price: o.price, color: dir > 0 ? BLUE : RED, dashed: true,
-      text: () => ({ text: `${sideText(o.side)} ${typeText(o.type)}` }), qty: o.qty, qtyFill: true,
+      key: `ord-${o.id}`, kind: 'ord', group: `ord-${o.id}`, dir, price: o.price, color: dir > 0 ? BLUE : RED,
+      text: () => ({ text: `${sideText(o.side)} ${typeText(o.type)}` }), qty: o.qty,
       onClose: () => broker.cancelOrder(o.id), closeTitle: '取消訂單', onCommit: p => broker.modifyOrder(o.id, { price: p }),
       addTP: o.tp == null ? { text: p => est(p, '止盈'), onCommit: p => broker.modifyOrder(o.id, { tp: p }) } : null,
       addSL: o.sl == null ? { text: p => est(p, '止損'), onCommit: p => broker.modifyOrder(o.id, { sl: p }) } : null,
     });
-    if (o.tp != null) descs.push({ key: `ord-${o.id}-tp`, price: o.tp, color: GREEN, dashed: true, text: p => est(p, '止盈'), qty: o.qty,
-      onClose: () => broker.modifyOrder(o.id, { tp: null }), onCommit: p => broker.modifyOrder(o.id, { tp: p }) });
-    if (o.sl != null) descs.push({ key: `ord-${o.id}-sl`, price: o.sl, color: ORANGE, dashed: true, text: p => est(p, '止損'), qty: o.qty,
-      onClose: () => broker.modifyOrder(o.id, { sl: null }), onCommit: p => broker.modifyOrder(o.id, { sl: p }) });
+    if (o.tp != null) descs.push({ key: `ord-${o.id}-tp`, kind: 'br', group: `ord-${o.id}`, price: o.tp, color: GREEN, text: p => est(p, '止盈'), qty: o.qty,
+      onClose: () => broker.modifyOrder(o.id, { tp: null }), closeTitle: '取消停利', onCommit: p => broker.modifyOrder(o.id, { tp: p }) });
+    if (o.sl != null) descs.push({ key: `ord-${o.id}-sl`, kind: 'br', group: `ord-${o.id}`, price: o.sl, color: ORANGE, text: p => est(p, '止損'), qty: o.qty,
+      onClose: () => broker.modifyOrder(o.id, { sl: null }), closeTitle: '取消停損', onCommit: p => broker.modifyOrder(o.id, { sl: p }) });
   }
 
   if (orderPanelOpen() && last != null) {
@@ -814,18 +822,18 @@ function syncTradeLines() {
     const est = (p, kind) => pnlText(kind, (p - ticketRef()) * qtyFor(ticketRef()) * dir, state.trade.margin);
     const setInput = (id, v) => { const i = $(id); if (i) i.value = v; };
     if (ticket.type !== 'market' && ticket.price != null) descs.push({
-      key: 'pv-entry', price: ticket.price, color: dir > 0 ? BLUE : RED, preview: true,
+      key: 'pv-entry', kind: 'pv', group: 'pv', price: ticket.price, color: dir > 0 ? BLUE : RED, preview: true,
       text: () => ({ text: `${sideText(ticket.side)} ${typeText(ticket.type)}` }), qty: qtyFor(ticketRef()),
       onDrag: p => { ticket.price = p; setInput('#opPrice', p); updateTicketDynamic(); },
       onCommit: p => { ticket.price = p; renderTicket(); syncTradeLines(); },
     });
     if (ticket.tpOn && ticket.tp != null) descs.push({
-      key: 'pv-tp', price: ticket.tp, color: GREEN, preview: true, text: p => est(p, '止盈'), qty: qtyFor(ticketRef()),
+      key: 'pv-tp', kind: 'pv', group: 'pv', bracket: true, price: ticket.tp, color: GREEN, preview: true, text: p => est(p, '止盈'), qty: qtyFor(ticketRef()),
       onDrag: p => { ticket.tp = p; setInput('#opTp', p); updateTicketDynamic(); },
       onCommit: p => { ticket.tp = p; renderTicket(); syncTradeLines(); },
     });
     if (ticket.slOn && ticket.sl != null) descs.push({
-      key: 'pv-sl', price: ticket.sl, color: ORANGE, preview: true, text: p => est(p, '止損'), qty: qtyFor(ticketRef()),
+      key: 'pv-sl', kind: 'pv', group: 'pv', bracket: true, price: ticket.sl, color: ORANGE, preview: true, text: p => est(p, '止損'), qty: qtyFor(ticketRef()),
       onDrag: p => { ticket.sl = p; setInput('#opSl', p); updateTicketDynamic(); },
       onCommit: p => { ticket.sl = p; renderTicket(); syncTradeLines(); },
     });

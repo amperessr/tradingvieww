@@ -149,7 +149,7 @@ export class Broker extends EventTarget {
   reversePosition(symbol) {
     const p = this.positions[symbol];
     if (!p) return;
-    this.placeOrder({ symbol, side: p.side === 'buy' ? 'sell' : 'buy', type: 'market', qty: p.qty * 2 });
+    this.placeOrder({ symbol, side: p.side === 'buy' ? 'sell' : 'buy', type: 'market', qty: p.qty * 2, leverage: p.leverage });
   }
 
   // ---------- 報價驅動 ----------
@@ -183,6 +183,7 @@ export class Broker extends EventTarget {
     order.status = '已成交';
     order.fillPrice = fillPrice;
     order.closed = Date.now();
+    order.barTime = this.clock?.() ?? null;
     this.history.unshift(order);
 
     const { symbol, side, qty } = order;

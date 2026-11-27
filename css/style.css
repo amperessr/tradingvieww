@@ -191,26 +191,66 @@ input { font: inherit; color: inherit; }
 .ps-gear:hover { background: var(--hover); }
 .ps-menu { top: auto; bottom: 32px; left: auto; right: 8px; min-width: 220px; }
 
-/* ===== 交易線標籤 ===== */
+/* ===== 交易線標籤（照 TradingView 模擬交易）=====
+   持倉／掛單：線色底的數量＋黑底盈虧；停利／停損：黑底描邊「數量｜盈虧」、右邊尖角；
+   滑過時左邊出現圓形按鈕（平倉、反向持倉、取消），停利停損多一個拖曳把手 */
 #tradeOverlay { position: absolute; inset: 0; pointer-events: none; z-index: 6; overflow: hidden; }
 .tl {
-  position: absolute; left: 0; top: 0; height: 22px; display: flex; align-items: stretch; pointer-events: auto;
-  font-size: 12px; border-radius: 3px; border: 1px solid var(--c); background: var(--bg);
-  cursor: ns-resize; white-space: nowrap; font-variant-numeric: tabular-nums; box-shadow: 0 1px 3px rgba(0,0,0,.5);
+  --lbg: #000;
+  position: absolute; left: 0; top: 0; height: 20px; box-sizing: border-box; display: flex; align-items: stretch; pointer-events: auto;
+  font-size: 12px; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; user-select: none;
+  border: 1px solid var(--c); border-radius: 4px; background: var(--lbg); color: var(--c);
 }
-.tl > * { display: flex; align-items: center; padding: 0 7px; }
-.tl .tl-text { color: var(--text); }
+.tl > span { display: flex; align-items: center; }
+.tl .tl-qty { padding: 0 7px 0 8px; }
+.tl .tl-text { padding: 0 7px; gap: 3px; }
+.tl .tl-text small { font-size: 10px; }
 .tl .tl-text.pos { color: var(--up); }
 .tl .tl-text.neg { color: var(--down); }
-.tl .tl-qty { background: var(--c); color: #fff; font-weight: 600; }
-.tl .tl-x { color: var(--text-2); cursor: pointer; padding: 0 6px; border-left: 1px solid var(--c); }
-.tl .tl-x:hover { background: var(--c); color: #fff; }
-.tl.preview { opacity: .85; border-style: dashed; }
-.tl.dragging { box-shadow: 0 0 0 2px rgba(255,255,255,.15); }
-.tl .tl-add { display: none; padding: 0 6px; color: #fff; font-size: 11px; font-weight: 600; cursor: ns-resize; border-left: 1px solid var(--c); }
-.tl:hover .tl-add { display: flex; }
-.tl .tl-add.tp { background: var(--up); }
-.tl .tl-add.sl { background: var(--down); }
+.tl .tl-text[data-role] { cursor: pointer; }
+.tl.hov, .tl.dragging { filter: drop-shadow(0 0 2px color-mix(in srgb, var(--c) 70%, transparent)); }
+
+/* 持倉／掛單 */
+.tl.pos, .tl.ord { background: var(--c); padding: 1px; }
+.tl.pos .tl-qty, .tl.ord .tl-qty { color: #fff; padding: 0 8px 0 6px; }
+.tl.pos .tl-text, .tl.ord .tl-text { background: var(--lbg); border-radius: 3px; padding: 0 6px; }
+.tl.ord .tl-text { color: var(--text); }
+
+/* 停利／停損（下單預覽同樣子、虛線框） */
+.tl.br, .tl.pv { border-right: 0; border-radius: 4px 0 0 4px; }
+.tl.br::after, .tl.pv::after, .tl .tl-ghost::after {
+  content: ''; position: absolute; z-index: -1; box-sizing: border-box; width: 14.14px; height: 14.14px; top: 1.93px; right: -7.07px;
+  border-top: 1px solid var(--c); border-right: 1px solid var(--c); border-top-right-radius: 3px; background: var(--lbg); transform: rotate(45deg);
+}
+.tl.br .tl-qty, .tl.pv .tl-qty { position: relative; padding: 0 6px 0 8px; }
+.tl.br .tl-qty::after, .tl.pv .tl-qty::after { content: ''; position: absolute; right: 0; top: 4px; bottom: 4px; width: 1px; background: var(--c); opacity: .6; }
+.tl.br .tl-text, .tl.pv .tl-text { padding: 0 3px 0 6px; }
+.tl.pv { border-style: dashed; opacity: .9; }
+.tl.pv::after { border-top-style: dashed; border-right-style: dashed; }
+
+/* 拖曳把手（滑過才出現） */
+.tl .tl-grip { display: none !important; width: 14px; margin: -1px 0 -1px -1px; border-radius: 4px 0 0 4px; background: var(--c); justify-content: center; }
+.tl.hov .tl-grip, .tl.dragging .tl-grip { display: flex !important; }
+.tl .tl-dots { width: 5px; height: 8px; background: radial-gradient(circle, #fff 0 .9px, transparent 1.1px) -0.5px -0.5px / 3px 3px; }
+
+/* 左邊的圓形按鈕 */
+.tl .tl-btns { position: absolute; right: calc(100% + 12px); top: 50%; transform: translateY(-50%); display: none !important; gap: 9px; }
+.tl.hov .tl-btns { display: flex !important; }
+.tl .tl-btn { width: 19px; height: 19px; box-sizing: border-box; border-radius: 50%; border: 1px solid var(--c); background: var(--lbg); color: var(--c); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.tl .tl-btn.fill { background: var(--c); color: #fff; }
+.tl .tl-btn.rev { color: #d1d4dc; }
+.tl .tl-btn:hover { filter: brightness(1.3); }
+
+/* 還沒有停利／停損：滑過出現可以拖出來的 TP／SL */
+.tl .tl-ghost {
+  position: absolute; left: -1px; display: none !important; height: 20px; box-sizing: border-box; padding: 0 4px 0 0; gap: 6px;
+  --c: #50535e; border: 1px solid var(--c); border-right: 0; border-radius: 4px 0 0 4px; background: var(--lbg); color: #b2b5be; cursor: ns-resize;
+}
+.tl.hov .tl-ghost { display: flex !important; }
+.tl .tl-ghost.g-up { bottom: calc(100% + 6px); }
+.tl .tl-ghost.g-down { top: calc(100% + 6px); }
+.tl .tl-ghost .tl-dots { margin-left: 5px; background-image: radial-gradient(circle, currentColor 0 .9px, transparent 1.1px); }
+.tl .tl-ghost:hover { --c: #868993; color: #fff; }
 
 /* ===== 繪圖浮動工具列 / 文字編輯 ===== */
 .float-tb {
@@ -681,32 +721,8 @@ body.recording .ps-plus { display: none !important; }
 .lev-row .op-input { min-width: 0; }
 .lev-pop { background: var(--menu-bg); border: 0; border-radius: 8px; color: var(--menu-text); }
 
-/* ===== 交易線標籤：TradingView 格式 ［數量］［盈虧］［✕］ ===== */
-.tl { border-radius: 2px; font-size: 12px; box-shadow: none; overflow: visible; }
-.tl > * { padding: 0 6px; }
-.tl .tl-qty { order: 0; background: transparent; color: var(--c); font-weight: 400; border-right: 1px solid var(--c); }
-.tl .tl-qty.fill { background: var(--c); color: #fff; }
-.tl .tl-text { color: var(--text); }
-.tl .tl-x { color: var(--text-2); }
-.tl .tl-add.sl { background: #ff9800; }
-.tl .tl-pct {
-  position: absolute; right: calc(100% + 6px); top: -1px; height: 22px; min-width: 22px; padding: 0 5px;
-  display: flex; align-items: center; justify-content: center; border: 1px solid var(--c); border-radius: 2px;
-  background: var(--bg); color: var(--c); cursor: pointer; font-size: 12px;
-}
-.tl .tl-pct:hover, .tl .tl-pct.on { background: var(--c); color: #fff; }
 .lev-sub { font-size: 11px; color: var(--menu-sec); margin-top: 2px; }
 .lev-row input[type=checkbox] { accent-color: var(--blue); width: 14px; height: 14px; margin: 0; flex: none; }
-
-/* TradingView：止盈／止損標籤的數量、盈虧、✕ 都用線的顏色；持倉標籤的盈虧用紅綠表示正負 */
-.tl { border-radius: 4px; }
-.tl .tl-qty { border-radius: 3px 0 0 3px; }
-.tl .tl-text { color: var(--c); }
-.tl .tl-text.pos { color: var(--up); }
-.tl .tl-text.neg { color: var(--down); }
-.tl .tl-x { color: var(--c); border-left-color: var(--c); border-radius: 0 3px 3px 0; }
-.tl .tl-x:hover { background: var(--c); color: #fff; }
-.tl .tl-pct { border-radius: 4px; padding: 0 3px; }
 
 /* 指標視窗：邀請制腳本（星號、綠色鎖頭、作者名藍字，同 TradingView） */
 .ind-item .ind-name { display: flex; align-items: center; gap: 6px; }
